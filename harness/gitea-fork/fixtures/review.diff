@@ -1,0 +1,15 @@
+diff --git a/main.go b/main.go
+index 1111111..2222222 100644
+--- a/main.go
++++ b/main.go
+@@ -3 +3,2 @@ func run() error {
+-return cleanup()
++_ = cleanup()
++return nil
+diff --git a/src/Service.java b/src/Service.java
+index 3333333..4444444 100644
+--- a/src/Service.java
++++ b/src/Service.java
+@@ -2 +2 @@ class Service {
+-    void close() {}
++    void close() { throw new IllegalStateException(); }

@@ -1,0 +1,9 @@
+*
+!Dockerfile
+!go.mod
+!cmd/
+!cmd/pr-agent-go/
+!cmd/pr-agent-go/**
+!internal/
+!internal/**
+**/*_test.go

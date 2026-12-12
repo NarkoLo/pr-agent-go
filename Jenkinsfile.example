@@ -1,0 +1,45 @@
+// Use as the definition of a trusted Pipeline job.
+pipeline {
+    agent none
+    options {
+        skipDefaultCheckout()
+        disableConcurrentBuilds()
+    }
+    parameters {
+        string(name: 'PR_URL', defaultValue: '', description: 'Gitea pull request URL. Uses CHANGE_URL when empty.')
+        string(name: 'EXPECTED_HEAD', defaultValue: '', description: 'Optional full SHA of the pull request head.')
+        booleanParam(name: 'INCREMENTAL', defaultValue: true, description: 'Reuse the last review for unchanged files.')
+    }
+    environment {
+        GITEA_URL = 'https://gitea.example.com'
+        OPENAI_BASE_URL = 'https://llm.example.com/v1'
+        OPENAI_MODEL = 'your-model-id'
+    }
+    stages {
+        stage('Review Gitea pull request') {
+            when {
+                beforeAgent true
+                expression { params.PR_URL?.trim() || env.CHANGE_URL?.trim() }
+            }
+            agent { label 'pr-agent-linux' }
+            steps {
+                withCredentials([
+                    string(credentialsId: 'pr-agent-gitea', variable: 'GITEA_TOKEN'),
+                    string(credentialsId: 'pr-agent-openai', variable: 'OPENAI_API_KEY')
+                ]) {
+                    sh '''
+                        set +x
+                        if [ "${INCREMENTAL:-true}" = true ]; then
+                            set -- --incremental
+                        else
+                            set --
+                        fi
+                        /opt/pr-agent-go/run-container.sh review "$@" \
+                            --pr-url "${PR_URL:-${CHANGE_URL:-}}" \
+                            --expected-head "${EXPECTED_HEAD:-}"
+                    '''
+                }
+            }
+        }
+    }
+}

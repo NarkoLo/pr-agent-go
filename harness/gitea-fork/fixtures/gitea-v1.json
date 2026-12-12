@@ -1,0 +1,553 @@
+{
+  "operations": {
+    "pull": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "number": 123,
+          "title": "Mixed Go and Java changes",
+          "body": "Fixture PR",
+          "state": "open",
+          "head": {
+            "sha": "0123456789012345678901234567890123456789"
+          },
+          "base": {
+            "sha": "abcdef0123456789abcdef0123456789abcdef01"
+          }
+        }
+      }
+    },
+    "files_page_1": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123/files",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "page": [
+          "1"
+        ],
+        "limit": [
+          "50"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "filename": "main.go",
+            "status": "modified",
+            "additions": 2,
+            "deletions": 1
+          }
+        ],
+        "headers": {
+          "X-Total-Count": [
+            "2"
+          ]
+        }
+      }
+    },
+    "files_page_2": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123/files",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "page": [
+          "2"
+        ],
+        "limit": [
+          "50"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "filename": "src/Service.java",
+            "status": "modified",
+            "additions": 1,
+            "deletions": 1
+          }
+        ],
+        "headers": {
+          "X-Total-Count": [
+            "2"
+          ]
+        }
+      }
+    },
+    "raw_diff": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123.diff",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "file": "review.diff"
+      }
+    },
+    "base_profile_missing": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/contents/.pr_agent.toml",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "ref": [
+          "abcdef0123456789abcdef0123456789abcdef01"
+        ]
+      },
+      "response": {
+        "status": 404,
+        "json": {
+          "message": "not found"
+        }
+      }
+    },
+    "model": {
+      "method": "POST",
+      "host": "llm.test",
+      "path": "/v1/chat/completions",
+      "headers": {
+        "Authorization": [
+          "Bearer fake-openai"
+        ]
+      },
+      "request_json": {
+        "model": "stub-model",
+        "messages": [
+          {
+            "role": "system"
+          },
+          {
+            "role": "user"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "message": {
+                "content": "{\"summary\":\"Mixed-language fixture review.\",\"findings\":[{\"path\":\"main.go\",\"line\":3,\"title\":\"Propagate cleanup errors\",\"detail\":\"Return the cleanup error.\"},{\"path\":\"src/Service.java\",\"line\":2,\"title\":\"Preserve cleanup\",\"detail\":\"Release the resource.\"}]}"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "bot_identity": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/user",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": 42,
+          "login": "fixture-bot"
+        }
+      }
+    },
+    "list_reviews": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123/reviews",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "page": [
+          "1"
+        ],
+        "limit": [
+          "50"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": []
+      }
+    },
+    "submit_inline": {
+      "method": "POST",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123/reviews",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "request_json": {
+        "event": "COMMENT",
+        "commit_id": "0123456789012345678901234567890123456789",
+        "comments": [
+          {
+            "path": "main.go",
+            "new_position": 3,
+            "old_position": 0,
+            "body": "**Propagate cleanup errors**\n\nReturn the cleanup error."
+          },
+          {
+            "path": "src/Service.java",
+            "new_position": 2,
+            "old_position": 0,
+            "body": "**Preserve cleanup**\n\nRelease the resource."
+          }
+        ]
+      },
+      "body_contains": {
+        "body": "<!-- pr-agent-go:inline:"
+      },
+      "response": {
+        "status": 201,
+        "json": {
+          "id": 17,
+          "state": "COMMENT"
+        }
+      }
+    },
+    "list_comments_with_imposter": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/issues/123/comments",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "page": [
+          "1"
+        ],
+        "limit": [
+          "50"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": 9,
+            "user": {
+              "id": 99
+            },
+            "body": "<!-- pr-agent-go:review -->\n\nOther user"
+          }
+        ],
+        "headers": {
+          "X-Total-Count": [
+            "1"
+          ]
+        }
+      }
+    },
+    "create_summary": {
+      "method": "POST",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/issues/123/comments",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "body_contains": {
+        "body": "<!-- pr-agent-go:review -->\n\n## PR Agent · Review"
+      },
+      "response": {
+        "status": 201,
+        "json": {
+          "id": 10
+        }
+      }
+    },
+    "list_existing_summary": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/issues/123/comments",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "page": [
+          "1"
+        ],
+        "limit": [
+          "50"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "id": 10,
+            "user": {
+              "id": 42
+            },
+            "body": "<!-- pr-agent-go:review -->\n\nOlder summary"
+          }
+        ],
+        "headers": {
+          "X-Total-Count": [
+            "1"
+          ]
+        }
+      }
+    },
+    "update_summary": {
+      "method": "PATCH",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/issues/comments/10",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "body_contains": {
+        "body": "Mixed-language fixture review."
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "id": 10
+        }
+      }
+    },
+    "incompatible_files_envelope": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123/files",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "page": [
+          "1"
+        ],
+        "limit": [
+          "50"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "items": [
+            {
+              "path": "main.go"
+            }
+          ],
+          "next": null
+        }
+      }
+    },
+    "mismatched_file_count": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123/files",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "page": [
+          "1"
+        ],
+        "limit": [
+          "50"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "filename": "main.go",
+            "additions": 2,
+            "deletions": 1
+          }
+        ],
+        "headers": {
+          "X-Total-Count": [
+            "1"
+          ]
+        }
+      }
+    },
+    "pull_changed_after_model": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "number": 123,
+          "title": "Mixed Go and Java changes",
+          "body": "Fixture PR",
+          "state": "open",
+          "head": {
+            "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "base": {
+            "sha": "abcdef0123456789abcdef0123456789abcdef01"
+          }
+        }
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "name": "review_dry_run_go_java",
+      "args": [
+        "review",
+        "--context-bytes=0",
+        "--dry-run"
+      ],
+      "steps": [
+        "pull",
+        "files_page_1",
+        "files_page_2",
+        "raw_diff",
+        "base_profile_missing",
+        "pull",
+        "model",
+        "pull"
+      ],
+      "stdout_contains": "src/Service.java:2"
+    },
+    {
+      "name": "review_publish_inline_and_create_summary",
+      "args": [
+        "review",
+        "--context-bytes=0"
+      ],
+      "steps": [
+        "pull",
+        "files_page_1",
+        "files_page_2",
+        "raw_diff",
+        "base_profile_missing",
+        "pull",
+        "model",
+        "bot_identity",
+        "list_reviews",
+        "pull",
+        "submit_inline",
+        "bot_identity",
+        "list_comments_with_imposter",
+        "pull",
+        "create_summary"
+      ],
+      "stdout_contains": "Published review"
+    },
+    {
+      "name": "review_update_only_own_summary",
+      "args": [
+        "review",
+        "--context-bytes=0",
+        "--inline=false"
+      ],
+      "steps": [
+        "pull",
+        "files_page_1",
+        "files_page_2",
+        "raw_diff",
+        "base_profile_missing",
+        "pull",
+        "model",
+        "bot_identity",
+        "list_existing_summary",
+        "pull",
+        "update_summary"
+      ],
+      "stdout_contains": "Published review"
+    },
+    {
+      "name": "example_incompatible_fork_envelope",
+      "args": [
+        "review",
+        "--context-bytes=0",
+        "--dry-run"
+      ],
+      "steps": [
+        "pull",
+        "incompatible_files_envelope"
+      ],
+      "error_contains": "invalid Gitea list"
+    },
+    {
+      "name": "reject_incomplete_inventory",
+      "args": [
+        "review",
+        "--context-bytes=0",
+        "--dry-run"
+      ],
+      "steps": [
+        "pull",
+        "mismatched_file_count",
+        "raw_diff"
+      ],
+      "error_contains": "inventory disagree"
+    },
+    {
+      "name": "reject_stale_head_before_inline_publish",
+      "args": [
+        "review",
+        "--context-bytes=0"
+      ],
+      "steps": [
+        "pull",
+        "files_page_1",
+        "files_page_2",
+        "raw_diff",
+        "base_profile_missing",
+        "pull",
+        "model",
+        "bot_identity",
+        "list_reviews",
+        "pull_changed_after_model"
+      ],
+      "error_contains": "pull request changed during the run"
+    }
+  ]
+}
