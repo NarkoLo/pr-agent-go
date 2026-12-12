@@ -46,6 +46,7 @@ docker --host unix:///var/run/docker.sock load -i pr-agent-go-image.tar
 ```sh
 ./run-container.sh review --pr-url https://gitea.example.com/team/repo/pulls/17 --dry-run
 ./run-container.sh review --incremental
+./run-container.sh review --test-context-bytes=32768
 ./run-container.sh describe --update-description --update-title
 ./run-container.sh ask --question 'Как изменились повторы вызовов?'
 ./run-container.sh ask_line --location 'src/main/java/Service.java:20-22' --question 'Почему здесь нужен lock?'
@@ -94,6 +95,8 @@ extra_instructions = "Проверяй освобождение ресурсов
 
 ## Jenkins и события Gitea
 
+Для второго гейта после локального `gate.sh` используйте `event --opened-only --fail-on-findings`. Этот режим принимает только открытие PR и добавляет до 32 КиБ соседних тестов, прочитанных с SHA головы. Замечания возвращают код 3 после вывода или публикации отчёта. [Механизм и харнес для форка Telegraf](harness/telegraf-fork/README.md)
+
 [Jenkinsfile.example](Jenkinsfile.example) вызывает `/opt/pr-agent-go/run-container.sh` из доверенного Pipeline. Создайте два секрета **Secret text** с указанными ID и укажите настройки ноды и API. Задание принимает `PR_URL` и `EXPECTED_HEAD` или использует `CHANGE_URL`. Инкрементальный режим включён в примере и отключается параметром задания.
 
 Webhook-шлюз может передавать в доверенное задание исходное JSON-тело доставки и заголовки Gitea. Сохраните тело без преобразований в файл или передайте его через stdin. Заголовок `X-Gitea-Signature` передаётся в `GITEA_WEBHOOK_SIGNATURE`, соответствующий секрет задаётся через Jenkins Credentials в `GITEA_WEBHOOK_SECRET`. Имя события из `X-Gitea-Event` передаётся в `GITEA_WEBHOOK_EVENT` или `--event`.
@@ -101,6 +104,8 @@ Webhook-шлюз может передавать в доверенное зад�
 ```sh
 ./run-container.sh event --payload - --review-on-sync < "$GITEA_PAYLOAD_FILE"
 ```
+
+Следующие сценарии относятся к запуску без `--opened-only`.
 
 - Открытие и повторное открытие PR запускают `GITEA_PR_COMMANDS`. Синхронизация с `--review-on-sync` запускает `GITEA_PUSH_COMMANDS`. Обе переменные принимают команды через запятую и по умолчанию запускают `review`. На синхронизации этот review инкрементальный.
 - Команды в новых комментариях работают для явно разрешённых логинов из `GITEA_COMMAND_USERS`. Например, `/review`, `/ask Почему здесь нужен lock?` и `/ask_line src/main/java/Service.java:20 Почему здесь нужен lock?`. `GITEA_REPO=team/repo` ограничивает job одним репозиторием.

@@ -1,0 +1,10 @@
+package queue_sample
+
+import "testing"
+
+func TestGather(t *testing.T) {
+	metrics := collectSampleQueue(t)
+	if _, exists := metrics[0].Fields["depth"]; !exists {
+		t.Fatal("missing depth field")
+	}
+}

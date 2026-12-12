@@ -1,0 +1,7 @@
+diff --git a/plugins/inputs/queue_sample/queue_sample.go b/plugins/inputs/queue_sample/queue_sample.go
+index 1111111..2222222 100644
+--- a/plugins/inputs/queue_sample/queue_sample.go
++++ b/plugins/inputs/queue_sample/queue_sample.go
+@@ -12 +12 @@ func (p *QueueSample) Gather(acc Accumulator) error {
+-    acc.AddFields("sample_queue", map[string]any{"depth": depth}, nil)
++    acc.AddFields("sample_queue", map[string]any{"depth": strconv.Itoa(depth)}, nil)

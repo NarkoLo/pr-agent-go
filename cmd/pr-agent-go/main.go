@@ -32,6 +32,9 @@ func main() {
 	defer cancel()
 	if err := run(ctx, os.Args[1:], os.Getenv, os.Stdout, os.Stderr, nil); err != nil {
 		fmt.Fprintln(os.Stderr, "pr-agent-go:", err)
+		if errors.Is(err, errReviewFindings) {
+			os.Exit(3)
+		}
 		os.Exit(1)
 	}
 }
@@ -41,9 +44,9 @@ type options struct {
 	location, lineSide, changelogPath      string
 	dryRun, updateDescription, inline      bool
 	updateTitle, commitContext             bool
-	incremental                            bool
+	incremental, failOnFindings            bool
 	repoSettings                           bool
-	contextBytes                           int64
+	contextBytes, testContextBytes         int64
 	maxDiffBytes                           int64
 	timeout                                time.Duration
 }
@@ -118,6 +121,8 @@ func run(ctx context.Context, args []string, env func(string) string, stdout, st
 		fs.BoolVar(&opts.inline, "inline", true, "Publish findings as native Gitea inline comments")
 		if opts.command == "review" {
 			fs.BoolVar(&opts.incremental, "incremental", false, "Review files changed since the last managed review")
+			fs.Int64Var(&opts.testContextBytes, "test-context-bytes", 0, "Maximum bytes of nearby tests (0 disables)")
+			fs.BoolVar(&opts.failOnFindings, "fail-on-findings", false, "Return exit code 3 after reporting findings")
 		}
 		fs.Int64Var(&opts.contextBytes, "context-bytes", 64<<10, "Maximum extra Go and Java source context in bytes (0 disables)")
 	}
@@ -146,6 +151,9 @@ func run(ctx context.Context, args []string, env func(string) string, stdout, st
 	}
 	if opts.contextBytes < 0 || opts.contextBytes > 256<<10 {
 		return fmt.Errorf("context-bytes must be between 0 and 262144")
+	}
+	if err := validateTestContextBudget(opts.testContextBytes); err != nil {
+		return err
 	}
 	if opts.expectedHead != "" && !gitea.ValidCommitID(opts.expectedHead) {
 		return fmt.Errorf("expected-head must be a full lowercase Git commit ID")

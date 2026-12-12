@@ -55,6 +55,15 @@ func TestGiteaContractReplay(t *testing.T) {
 	if fixturePath == "" {
 		fixturePath = "../../harness/gitea-fork/fixtures/gitea-v1.json"
 	}
+	replayFixture(t, fixturePath)
+}
+
+func TestTelegrafReferenceReplay(t *testing.T) {
+	replayFixture(t, "../../harness/telegraf-fork/fixtures/review.json")
+}
+
+func replayFixture(t *testing.T, fixturePath string) {
+	t.Helper()
 	root, err := os.OpenRoot(filepath.Dir(fixturePath))
 	if err != nil {
 		t.Fatal(err)

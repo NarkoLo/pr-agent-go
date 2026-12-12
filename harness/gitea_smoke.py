@@ -76,6 +76,7 @@ class Model(BaseHTTPRequestHandler):
                 assert data["diff"].startswith("diff --git ")
                 if "commit_messages" in data:
                     assert any("Change Go and Java source" in message for message in data["commit_messages"])
+                    assert {test["path"] for test in data["related_test_files"]} == {"main_test.go"}
                 findings = []
                 if "main.go" in data["diff"]:
                     assert "For Go" in system
@@ -126,6 +127,7 @@ def seed_repo(root, base, author):
     run(["git", "config", "user.email", "author@example.test"], cwd=work)
     run(["git", "config", "user.name", "fixture author"], cwd=work)
     (work / "main.go").write_text(GO)
+    (work / "main_test.go").write_text("package fixture\n\nimport \"testing\"\n\nfunc TestRun(t *testing.T) {}\n")
     (work / "Service.java").write_text(JAVA)
     (work / ".pr_agent.toml").write_text('[pr_reviewer]\nextra_instructions = "Check cleanup and errors."\n')
     run(["git", "add", "."], cwd=work)
@@ -170,7 +172,7 @@ def smoke(root, base, author, reviewer, agent, model):
         "OPENAI_BASE_URL": f"http://127.0.0.1:{model.server_port}/v1",
         "OPENAI_API_KEY": "local-fixture", "OPENAI_MODEL": "fixture",
     }
-    run([agent, "review", "--dry-run", "--commit-context"], env=env)
+    run([agent, "review", "--dry-run", "--commit-context", "--test-context-bytes=4096"], env=env)
     run([agent, "review"], env=env)
     reviews = http(base, pull + "/reviews", author)
     assert len(reviews) == 1 and reviews[0]["state"] == "COMMENT", reviews

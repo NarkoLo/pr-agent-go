@@ -55,7 +55,7 @@ func TestBuiltCLIOverHTTP(t *testing.T) {
 	defer gitea.Close()
 	llm := httptest.NewServer(handler("llm.test"))
 	defer llm.Close()
-	cmd := exec.CommandContext(t.Context(), binary, "review", "--expected-head", headSHA)
+	cmd := exec.CommandContext(t.Context(), binary, "review", "--expected-head", headSHA, "--fail-on-findings")
 	cmd.Env = []string{
 		"GITEA_URL=" + gitea.URL + "/gitea",
 		"CHANGE_URL=" + gitea.URL + "/gitea/engineering/widgets/pulls/123",
@@ -65,8 +65,8 @@ func TestBuiltCLIOverHTTP(t *testing.T) {
 		"OPENAI_MODEL=stub-model",
 	}
 	out, err := cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(out), "Published review") {
-		t.Fatalf("binary failed: %v\n%s", err, out)
+	if err == nil || cmd.ProcessState.ExitCode() != 3 || !strings.Contains(string(out), "Published review") {
+		t.Fatalf("expected findings exit code and publication: %v\n%s", err, out)
 	}
 	select {
 	case body := <-publish:

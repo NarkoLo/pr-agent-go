@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"io"
@@ -40,6 +41,15 @@ const (
 		"Describe testing only when provided. Return JSON with string fields title and description."
 	askPrompt = " Answer the question field in concise Markdown about the supplied changes. Cite file paths when relevant."
 )
+
+var errReviewFindings = errors.New("review gate requires a human decision")
+
+func reviewOutcome(opts options, findings []finding) error {
+	if opts.failOnFindings && len(findings) > 0 {
+		return fmt.Errorf("%w (%d findings)", errReviewFindings, len(findings))
+	}
+	return nil
+}
 
 type finding struct {
 	Path   string `json:"path"`
@@ -152,13 +162,20 @@ func execute(ctx context.Context, repo gitea.Client, llm openai.Client, opts opt
 	var checkpoint reviewState
 	var carried, fresh []finding
 	var incremental bool
-	var sources []sourceFile
+	var sources, tests []sourceFile
 	var labels []gitea.Label
 	modelPatch := patch
 	if opts.command == "review" {
 		prompt += languageReviewPrompt(files)
+		if opts.testContextBytes > 0 {
+			prompt += testContextPrompt
+		}
+		policyPrompt := prompt + "\x00" + instructions
+		if opts.testContextBytes > 0 {
+			policyPrompt += fmt.Sprintf("\x00%d", opts.testContextBytes)
+		}
 		var selected []gitea.ChangedFile
-		checkpoint, selected, carried, incremental, err = reviewScope(ctx, repo, opts, pr, llm.Model, prompt+"\x00"+instructions, userDescription, files, patch)
+		checkpoint, selected, carried, incremental, err = reviewScope(ctx, repo, opts, pr, llm.Model, policyPrompt, userDescription, files, patch)
 		if err != nil {
 			return err
 		}
@@ -170,6 +187,10 @@ func execute(ctx context.Context, repo gitea.Client, llm openai.Client, opts opt
 			}
 		}
 		sources, err = sourceContext(ctx, repo, pr.Head, selected, patch, opts.contextBytes)
+		if err != nil {
+			return err
+		}
+		tests, err = relatedTests(ctx, repo, pr.Head, selected, sources, settings, opts.testContextBytes)
 		if err != nil {
 			return err
 		}
@@ -227,12 +248,17 @@ func execute(ctx context.Context, repo gitea.Client, llm openai.Client, opts opt
 			Diff         string       `json:"diff"`
 			Question     string       `json:"question,omitempty"`
 			Sources      []sourceFile `json:"head_source_files,omitempty"`
+			RelatedTests []sourceFile `json:"related_test_files,omitempty"`
 			Location     string       `json:"location,omitempty"`
 			Side         string       `json:"side,omitempty"`
 			Labels       []string     `json:"labels,omitempty"`
 			Instructions string       `json:"repository_instructions,omitempty"`
 			Commits      []string     `json:"commit_messages,omitempty"`
-		}{pr.Title, userDescription, raw, opts.question, sources, opts.location, opts.lineSide, labelNames(labels), instructions, commits})
+		}{
+			Title: pr.Title, Description: userDescription, Diff: raw, Question: opts.question,
+			Sources: sources, RelatedTests: tests, Location: opts.location, Side: opts.lineSide,
+			Labels: labelNames(labels), Instructions: instructions, Commits: commits,
+		})
 		if err != nil {
 			return err
 		}
@@ -283,8 +309,10 @@ func execute(ctx context.Context, repo gitea.Client, llm openai.Client, opts opt
 				return err
 			}
 		}
-		_, err := fmt.Fprintln(out, markdown)
-		return err
+		if _, err := fmt.Fprintln(out, markdown); err != nil {
+			return err
+		}
+		return reviewOutcome(opts, result.Findings)
 	}
 	if (opts.command == "review" || opts.command == "add_docs") && opts.inline {
 		comments := make([]gitea.InlineComment, 0, len(fresh))
@@ -327,9 +355,11 @@ func execute(ctx context.Context, repo gitea.Client, llm openai.Client, opts opt
 			return fmt.Errorf("publish %s to Gitea: %w", opts.command, err)
 		}
 	}
-	_, err = fmt.Fprintf(out, "Published %s for %s/%s#%d at %s\n",
-		opts.command, repo.Target.Owner, repo.Target.Repo, repo.Target.Number, pr.Head.SHA)
-	return err
+	if _, err := fmt.Fprintf(out, "Published %s for %s/%s#%d at %s\n",
+		opts.command, repo.Target.Owner, repo.Target.Repo, repo.Target.Number, pr.Head.SHA); err != nil {
+		return err
+	}
+	return reviewOutcome(opts, result.Findings)
 }
 
 func languageReviewPrompt(files []gitea.ChangedFile) string {

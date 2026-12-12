@@ -44,6 +44,9 @@ func runEvent(ctx context.Context, args []string, env func(string) string, out, 
 	event := fs.String("event", env("GITEA_WEBHOOK_EVENT"), "Gitea event header")
 	file := fs.String("payload", "-", "Path to exact request body, or - for stdin")
 	onSync := fs.Bool("review-on-sync", false, "Run an incremental review on synchronized events")
+	openedOnly := fs.Bool("opened-only", false, "Run only review for pull_request opened")
+	testBytes := fs.Int64("test-context-bytes", defaultTestContextBytes, "Maximum bytes of nearby tests in opened-only mode")
+	failOnFindings := fs.Bool("fail-on-findings", false, "Return exit code 3 after reporting review findings")
 	dry := fs.Bool("dry-run", false, "Generate results without writing to Gitea")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -53,6 +56,12 @@ func runEvent(ctx context.Context, args []string, env func(string) string, out, 
 	}
 	if fs.NArg() != 0 || *event == "" {
 		return fmt.Errorf("event requires a Gitea event name")
+	}
+	if *openedOnly && *onSync {
+		return fmt.Errorf("opened-only cannot be combined with review-on-sync")
+	}
+	if err := validateTestContextBudget(*testBytes); err != nil {
+		return err
 	}
 	var reader io.Reader = os.Stdin
 	if *file != "-" {
@@ -67,7 +76,7 @@ func runEvent(ctx context.Context, args []string, env func(string) string, out, 
 	if err != nil {
 		return err
 	}
-	commands, err := eventCommands(body, *event, env, *onSync)
+	commands, err := eventCommands(body, *event, env, eventMode{onSync: *onSync, openedOnly: *openedOnly})
 	if err != nil {
 		return err
 	}
@@ -76,6 +85,14 @@ func runEvent(ctx context.Context, args []string, env func(string) string, out, 
 		return err
 	}
 	for _, cmd := range commands {
+		if cmd[0] == "review" {
+			if *openedOnly {
+				cmd = append(cmd, "--test-context-bytes="+strconv.FormatInt(*testBytes, 10))
+			}
+			if *failOnFindings {
+				cmd = append(cmd, "--fail-on-findings")
+			}
+		}
 		if *dry {
 			cmd = append(cmd, "--dry-run")
 		}
@@ -86,7 +103,11 @@ func runEvent(ctx context.Context, args []string, env func(string) string, out, 
 	return nil
 }
 
-func eventCommands(body []byte, event string, env func(string) string, onSync bool) ([][]string, error) {
+type eventMode struct {
+	onSync, openedOnly bool
+}
+
+func eventCommands(body []byte, event string, env func(string) string, mode eventMode) ([][]string, error) {
 	secret := env("GITEA_WEBHOOK_SECRET")
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
@@ -98,6 +119,9 @@ func eventCommands(body []byte, event string, env func(string) string, onSync bo
 	if err := json.Unmarshal(body, &payload); err != nil {
 		return nil, fmt.Errorf("decode Gitea event: %w", err)
 	}
+	if mode.openedOnly && (event != "pull_request" || payload.Action != "opened") {
+		return nil, nil
+	}
 	allowedRepo := strings.TrimSpace(env("GITEA_REPO"))
 	if allowedRepo != "" && !strings.EqualFold(allowedRepo, payload.Repository.Name) {
 		return nil, fmt.Errorf("Gitea event does not belong to GITEA_REPO")
@@ -108,7 +132,7 @@ func eventCommands(body []byte, event string, env func(string) string, onSync bo
 	isPR := true
 	switch event {
 	case "pull_request", "pull_request_sync":
-		if payload.Action != "opened" && payload.Action != "reopened" && (payload.Action != "synchronized" || !onSync) {
+		if payload.Action != "opened" && payload.Action != "reopened" && (payload.Action != "synchronized" || !mode.onSync) {
 			return nil, nil
 		}
 		automated, number = true, payload.Pull.Number
@@ -169,6 +193,9 @@ func eventCommands(body []byte, event string, env func(string) string, onSync bo
 	}
 	base.Path += "/" + target.Owner + "/" + target.Repo + "/" + resource + "/" + strconv.FormatInt(number, 10)
 	if automated {
+		if mode.openedOnly {
+			return [][]string{{"review", flagName + "=" + base.String(), "--expected-head=" + payload.Pull.Head.SHA}}, nil
+		}
 		fromEnv := env("GITEA_PR_COMMANDS")
 		if payload.Action == "synchronized" {
 			fromEnv = env("GITEA_PUSH_COMMANDS")

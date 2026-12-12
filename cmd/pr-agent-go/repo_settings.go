@@ -97,18 +97,20 @@ func (s repoSettings) include(files []gitea.ChangedFile) []gitea.ChangedFile {
 	}
 	var included []gitea.ChangedFile
 	for _, f := range files {
-		ignored := false
-		for _, re := range s.ignore {
-			if re.MatchString(f.Name) {
-				ignored = true
-				break
-			}
-		}
-		if !ignored {
+		if !s.ignored(f.Name) {
 			included = append(included, f)
 		}
 	}
 	return included
+}
+
+func (s repoSettings) ignored(name string) bool {
+	for _, re := range s.ignore {
+		if re.MatchString(name) {
+			return true
+		}
+	}
+	return false
 }
 
 func (s repoSettings) instructionsFor(command string) string {

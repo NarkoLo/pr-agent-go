@@ -45,10 +45,13 @@ type harness struct {
 	expectedDiff      string
 	lastPrompt        string
 	lastSources       []sourceFile
+	lastTests         []sourceFile
 	lastInstructions  string
 	lastLocation      string
 	selectedLabels    []int64
 	sources           map[string]string
+	directories       map[string]string
+	contentReads      []string
 	inlineBodies      []string
 	inlineComments    []gitea.InlineComment
 	inlineWrites      int
@@ -100,6 +103,7 @@ func (h *harness) RoundTrip(r *http.Request) (*http.Response, error) {
 		var input struct {
 			Title, Description, Diff, Question string
 			Sources                            []sourceFile `json:"head_source_files"`
+			RelatedTests                       []sourceFile `json:"related_test_files"`
 			Instructions                       string       `json:"repository_instructions"`
 			Location                           string       `json:"location"`
 		}
@@ -114,7 +118,7 @@ func (h *harness) RoundTrip(r *http.Request) (*http.Response, error) {
 		if strings.Contains(req.Messages[0].Content, askPrompt) && input.Question != "How does this work?" {
 			return badRequest("missing ask question")
 		}
-		h.lastPrompt, h.lastSources = req.Messages[0].Content, input.Sources
+		h.lastPrompt, h.lastSources, h.lastTests = req.Messages[0].Content, input.Sources, input.RelatedTests
 		h.lastInstructions, h.lastLocation = input.Instructions, input.Location
 		first := map[string]any{"message": map[string]string{"content": h.complete}, "finish_reason": h.finishReason}
 		answer, _ := json.Marshal(map[string]any{"choices": []any{first}})
@@ -161,14 +165,21 @@ func (h *harness) RoundTrip(r *http.Request) (*http.Response, error) {
 		res := reply(200, body)
 		res.Header.Set("X-Total-Count", strconv.Itoa(len(h.files)))
 		return res, nil
-	case strings.HasPrefix(path, repoPath+"/contents/") && method == "GET":
-		name := strings.TrimPrefix(path, repoPath+"/contents/")
+	case (path == repoPath+"/contents" || strings.HasPrefix(path, repoPath+"/contents/")) && method == "GET":
+		name := "."
+		if path != repoPath+"/contents" {
+			name = strings.TrimPrefix(path, repoPath+"/contents/")
+		}
+		h.contentReads = append(h.contentReads, name)
 		wantRef := h.head
 		if name == ".pr_agent.toml" || name == "CHANGELOG.md" {
 			wantRef = baseSHA
 		}
 		if r.URL.Query().Get("ref") != wantRef {
 			return badRequest("source file not read at immutable PR head")
+		}
+		if body, exists := h.directories[name]; exists {
+			return reply(200, body), nil
 		}
 		content, exists := h.sources[name]
 		if !exists {

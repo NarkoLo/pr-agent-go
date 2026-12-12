@@ -1,0 +1,196 @@
+{
+  "operations": {
+    "pull": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "number": 123,
+          "state": "open",
+          "title": "Change synthetic queue plugin",
+          "body": "",
+          "head": {
+            "sha": "0123456789012345678901234567890123456789"
+          },
+          "base": {
+            "sha": "abcdef0123456789abcdef0123456789abcdef01"
+          }
+        }
+      }
+    },
+    "changed_files": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123/files",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "page": [
+          "1"
+        ],
+        "limit": [
+          "50"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "X-Total-Count": [
+            "1"
+          ]
+        },
+        "json": [
+          {
+            "filename": "plugins/inputs/queue_sample/queue_sample.go",
+            "status": "modified",
+            "additions": 1,
+            "deletions": 1
+          }
+        ]
+      }
+    },
+    "diff": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/pulls/123.diff",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "file": "review.diff"
+      }
+    },
+    "plugin_directory": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/contents/plugins/inputs/queue_sample",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "ref": [
+          "0123456789012345678901234567890123456789"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": [
+          {
+            "type": "file",
+            "name": "queue_sample.go",
+            "path": "plugins/inputs/queue_sample/queue_sample.go"
+          },
+          {
+            "type": "dir",
+            "name": "testdata",
+            "path": "plugins/inputs/queue_sample/testdata"
+          },
+          {
+            "type": "file",
+            "name": "queue_sample_test.go",
+            "path": "plugins/inputs/queue_sample/queue_sample_test.go"
+          }
+        ]
+      }
+    },
+    "plugin_test": {
+      "method": "GET",
+      "host": "api.gitea.test",
+      "path": "/gitea/api/v1/repos/engineering/widgets/contents/plugins/inputs/queue_sample/queue_sample_test.go",
+      "headers": {
+        "Authorization": [
+          "token fake-gitea"
+        ]
+      },
+      "query": {
+        "ref": [
+          "0123456789012345678901234567890123456789"
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "type": "file",
+          "encoding": "base64",
+          "content": "cGFja2FnZSBxdWV1ZV9zYW1wbGUKCmltcG9ydCAidGVzdGluZyIKCmZ1bmMgVGVzdEdhdGhlcih0ICp0ZXN0aW5nLlQpIHsKCW1ldHJpY3MgOj0gY29sbGVjdFNhbXBsZVF1ZXVlKHQpCglpZiBfLCBleGlzdHMgOj0gbWV0cmljc1swXS5GaWVsZHNbImRlcHRoIl07ICFleGlzdHMgewoJCXQuRmF0YWwoIm1pc3NpbmcgZGVwdGggZmllbGQiKQoJfQp9Cg==",
+          "size": 199
+        }
+      }
+    },
+    "review": {
+      "method": "POST",
+      "host": "llm.test",
+      "path": "/v1/chat/completions",
+      "headers": {
+        "Authorization": [
+          "Bearer fake-openai"
+        ]
+      },
+      "request_json": {
+        "model": "stub-model",
+        "messages": [
+          {
+            "role": "system"
+          },
+          {
+            "role": "user",
+            "content": "{\"title\":\"Change synthetic queue plugin\",\"description\":\"\",\"diff\":\"diff --git a/plugins/inputs/queue_sample/queue_sample.go b/plugins/inputs/queue_sample/queue_sample.go\\nindex 1111111..2222222 100644\\n--- a/plugins/inputs/queue_sample/queue_sample.go\\n+++ b/plugins/inputs/queue_sample/queue_sample.go\\n@@ -12 +12 @@ func (p *QueueSample) Gather(acc Accumulator) error {\\n-    acc.AddFields(\\\"sample_queue\\\", map[string]any{\\\"depth\\\": depth}, nil)\\n+    acc.AddFields(\\\"sample_queue\\\", map[string]any{\\\"depth\\\": strconv.Itoa(depth)}, nil)\\n\",\"related_test_files\":[{\"path\":\"plugins/inputs/queue_sample/queue_sample_test.go\",\"content\":\"package queue_sample\\n\\nimport \\\"testing\\\"\\n\\nfunc TestGather(t *testing.T) {\\n\\tmetrics := collectSampleQueue(t)\\n\\tif _, exists := metrics[0].Fields[\\\"depth\\\"]; !exists {\\n\\t\\tt.Fatal(\\\"missing depth field\\\")\\n\\t}\\n}\\n\"}]}"
+          }
+        ]
+      },
+      "response": {
+        "status": 200,
+        "json": {
+          "choices": [
+            {
+              "finish_reason": "stop",
+              "message": {
+                "content": "{\"summary\":\"The type of the depth field changed.\",\"findings\":[{\"path\":\"plugins/inputs/queue_sample/queue_sample.go\",\"line\":12,\"title\":\"Keep depth numeric\",\"detail\":\"TestGather only verifies that depth exists. Assert the numeric type and preserve it for existing consumers.\"}]}"
+              }
+            }
+          ]
+        }
+      }
+    }
+  },
+  "scenarios": [
+    {
+      "name": "test_context_exposes_metric_regression",
+      "args": [
+        "review",
+        "--dry-run",
+        "--repo-settings=false",
+        "--context-bytes=0",
+        "--test-context-bytes=4096",
+        "--fail-on-findings"
+      ],
+      "steps": [
+        "pull",
+        "changed_files",
+        "diff",
+        "pull",
+        "plugin_directory",
+        "plugin_test",
+        "review",
+        "pull"
+      ],
+      "stdout_contains": "plugins/inputs/queue_sample/queue_sample.go:12",
+      "error_contains": "review gate requires a human decision"
+    }
+  ]
+}

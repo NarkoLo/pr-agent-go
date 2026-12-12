@@ -26,21 +26,15 @@ func (c Client) RepositorySettings(ctx context.Context, base Revision) (string, 
 }
 
 func (c Client) file(ctx context.Context, from Revision, name string, limit int64, strict bool) (string, error) {
-	if !ValidCommitID(from.SHA) || name == "." || name == ".." || name == "" ||
-		path.Clean(name) != name || strings.HasPrefix(name, "/") || strings.HasPrefix(name, "../") ||
-		strings.ContainsAny(name, "\x00\\") {
-		return "", fmt.Errorf("invalid file path or revision")
+	if name == "." {
+		return "", fmt.Errorf("invalid file path")
 	}
-	repo := c.repoPath()
-	if from.Repository.FullName != "" {
-		owner, name, ok := strings.Cut(from.Repository.FullName, "/")
-		if !ok || !validName(owner) || !validName(name) {
-			return "", fmt.Errorf("invalid Gitea source repository name")
-		}
-		repo = "/api/v1/repos/" + owner + "/" + name
+	endpoint, err := c.contentsPath(from, name)
+	if err != nil {
+		return "", err
 	}
 	query := url.Values{"ref": {from.SHA}}
-	data, _, err := c.API.Do(ctx, http.MethodGet, repo+"/contents/"+name, query, nil, limit*2+8192)
+	data, _, err := c.API.Do(ctx, http.MethodGet, endpoint, query, nil, limit*2+8192)
 	if err != nil {
 		var status *httpapi.StatusError
 		var size *httpapi.SizeError
@@ -79,6 +73,66 @@ func (c Client) file(ctx context.Context, from Revision, name string, limit int6
 		return "", nil
 	}
 	return string(content), nil
+}
+
+// ListFiles lists the regular, immediate children of one directory at the given commit.
+func (c Client) ListFiles(ctx context.Context, from Revision, dir string) ([]string, error) {
+	endpoint, err := c.contentsPath(from, dir)
+	if err != nil {
+		return nil, err
+	}
+	query := url.Values{"ref": {from.SHA}}
+	data, _, err := c.API.Do(ctx, http.MethodGet, endpoint, query, nil, 256<<10)
+	if err != nil {
+		var status *httpapi.StatusError
+		var size *httpapi.SizeError
+		if errors.As(err, &size) || (errors.As(err, &status) && (status.Code == 403 || status.Code == 404)) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var entries []struct {
+		Type string `json:"type"`
+		Name string `json:"name"`
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(data, &entries); err != nil {
+		return nil, fmt.Errorf("decode Gitea directory contents for %q: %w", dir, err)
+	}
+	var names []string
+	for _, entry := range entries {
+		if entry.Type != "file" || !validContentPath(entry.Name) || strings.ContainsRune(entry.Name, '/') {
+			continue
+		}
+		name := path.Join(dir, entry.Name)
+		if entry.Path == name {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
+func validContentPath(name string) bool {
+	return name != "" && name != "." && name != ".." && path.Clean(name) == name &&
+		!strings.HasPrefix(name, "/") && !strings.HasPrefix(name, "../") && !strings.ContainsAny(name, "\x00\r\n\\")
+}
+
+func (c Client) contentsPath(from Revision, name string) (string, error) {
+	if !ValidCommitID(from.SHA) || (name != "." && !validContentPath(name)) {
+		return "", fmt.Errorf("invalid file path or revision")
+	}
+	repo := c.repoPath()
+	if from.Repository.FullName != "" {
+		owner, repoName, ok := strings.Cut(from.Repository.FullName, "/")
+		if !ok || !validName(owner) || !validName(repoName) {
+			return "", fmt.Errorf("invalid Gitea source repository name")
+		}
+		repo = "/api/v1/repos/" + owner + "/" + repoName
+	}
+	if name == "." {
+		return repo + "/contents", nil
+	}
+	return repo + "/contents/" + name, nil
 }
 
 // CommitMessages supplies a bounded sample from the PR commit list.

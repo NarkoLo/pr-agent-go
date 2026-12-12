@@ -31,12 +31,12 @@ func TestSignedWebhookAutomation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			body := []byte(tc.json)
 			env := webhookTestEnv(body, tc.user)
-			got, err := eventCommands(body, tc.event, env, tc.sync)
+			got, err := eventCommands(body, tc.event, env, eventMode{onSync: tc.sync})
 			if err != nil || (tc.want == nil && len(got) != 0) ||
 				(tc.want != nil && (len(got) != 1 || !slices.Equal(got[0], tc.want))) {
 				t.Fatalf("event dispatch = %v, %v", got, err)
 			}
-			if _, err := eventCommands(append(body, '\n'), tc.event, env, tc.sync); err == nil {
+			if _, err := eventCommands(append(body, '\n'), tc.event, env, eventMode{onSync: tc.sync}); err == nil {
 				t.Fatal("accepted payload with invalid signature")
 			}
 		})
